@@ -1,0 +1,56 @@
+name: smoke
+
+# CPU-only smoke checks for dependency updates. Dependabot security PRs are
+# merged automatically once this passes (remediation-path: auto-merge), so it
+# installs the project exactly as the README does and exercises the code paths
+# the dependencies feed: every module imports, a tiny DiT trains, samples and
+# round-trips a checkpoint, and the scripted bottles rollout runs in MuJoCo.
+# It does not cover GPU/CUDA kernels, real checkpoints or the deploy/ extra.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CUDA_VISIBLE_DEVICES: ""
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # The CUDA torch wheels are several GB; re-downloading them is
+          # faster than restoring them from the Actions cache.
+          enable-cache: false
+
+      - name: Install
+        run: uv sync --extra dev
+
+      - name: Cache sim assets
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: abc_sim/models/assets
+          key: sim-assets-put_plastic_bottles_in_bin-${{ hashFiles('abc_sim/models/assets_manifest.json') }}
+
+      - name: Fetch sim assets
+        run: uv run --no-sync prepare.py --sim-task put_plastic_bottles_in_bin
+
+      - name: Smoke tests
+        env:
+          ABC_REQUIRE_SIM: "1"
+        run: uv run --no-sync python -m pytest -v -p no:cacheprovider

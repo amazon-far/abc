@@ -1,0 +1,21 @@
+# Dependabot security updates (pip) need no config here; this keeps the SHA-
+# pinned actions in .github/workflows current. GitHub-hosted runners suffice:
+# everything Dependabot reads is public.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/Los_Angeles
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]

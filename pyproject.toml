@@ -15,7 +15,8 @@ dependencies = [
     "mujoco~=3.8.0",
     "mujoco-warp==3.8.0.3",
     "warp-lang==1.13.0",
-    "mjviser",
+    # mjviser 0.0.17 switched to mujoco-core>=4, which overwrites the pinned mujoco 3.8 package.
+    "mjviser<0.0.17",
     "viser",
     "imageio[ffmpeg]",
     "gymnasium>=1.1",
@@ -47,7 +48,11 @@ deploy = [
     "pyzmq",
     "websockets",
 ]
-dev = ["ruff"]
+dev = ["pytest", "ruff"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.uv]
 override-dependencies = [

@@ -402,9 +402,10 @@ class BottlesInBinEvaluator:
 
 
 class PutBottlesInBinEvaluator:
-    """Score put-bottles by requiring every bottle centre inside the tub.
+    """Score put-bottles by requiring every bottle centre inside an upright tub.
 
     The tapered acceptance region is derived from the collision hull.
+    As in the pour task, the tub may tilt up to 60 degrees by default.
     """
 
     def __init__(
@@ -412,9 +413,11 @@ class PutBottlesInBinEvaluator:
         *,
         model: mujoco.MjModel,
         spec: SimTaskSpec,
+        bin_upright_z_min: float = 0.5,
     ) -> None:
         self.model = model
         self.spec = spec
+        self.bin_upright_z_min = float(bin_upright_z_min)
         self.bottle_names, self._bottle_qpos_addrs = _resolve_bottle_qpos_addrs(
             model, allow_empty=True
         )
@@ -558,6 +561,8 @@ class PutBottlesInBinEvaluator:
         )
 
         rot_world_from_bin = _quat_to_rotmat_batch(bin_quat)
+        # The tub's opening points along local +Y, even when it lies on its side.
+        bin_upright_z = np.clip(rot_world_from_bin[:, 2, 1], -1.0, 1.0)
         rel_world = bottle_centers - bin_pos[:, None, :]
         rel_bin = np.einsum("bij,bnj->bni", np.swapaxes(rot_world_from_bin, 1, 2), rel_world)
 
@@ -572,6 +577,7 @@ class PutBottlesInBinEvaluator:
             (radial_margin >= 0.0)
             & (lower_height_margin >= 0.0)
             & (upper_height_margin >= 0.0)
+            & (bin_upright_z[:, None] >= self.bin_upright_z_min)
         )
 
         num_bottles_in_bin = in_bin_mask.sum(axis=1).astype(np.int32)
@@ -601,6 +607,7 @@ class PutBottlesInBinEvaluator:
             "bottles_in_bin": bottles_in_bin,
             "bottle_names": list(self.bottle_names),
             "success_count": len(self.bottle_names),
+            "bin_upright_z": bin_upright_z,
             "bin_bottom_y": self._bin_bottom_y,
             "bin_top_y": self._bin_top_y,
             "bin_radius_bottom": self._bin_radius_bottom,

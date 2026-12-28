@@ -73,7 +73,11 @@ class RTCManager:
             (*executed.shape[:-2], self.policy.chunk_length, self.policy.action_dim),
             dtype=np.float32,
         )
-        prefix[..., : self.prefix_length, :] = executed[..., -self.prefix_length :, :]
+        # Counted from the front: resolve_prefix_length can cap the prefix to 0
+        # for a checkpoint trained without one, and executed[..., -0:, :] is the
+        # whole executed chunk rather than an empty tail.
+        tail = executed.shape[-2] - self.prefix_length
+        prefix[..., : self.prefix_length, :] = executed[..., tail:, :]
         return prefix
 
     def start(

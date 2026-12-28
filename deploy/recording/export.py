@@ -536,7 +536,9 @@ def _write_review_reel(output_root: Path, summary: dict) -> None:
     import imageio_ffmpeg
 
     videos = sorted(output_root.glob("train/*/combined_camera-images-rgb.mp4"))
-    videos += sorted(output_root.glob("val/*/combined_camera-images-rgb.mp4"))
+    if summary.get("val_mode") == "split":
+        # same_as_train links val/ to train/, whose episodes are already listed.
+        videos += sorted(output_root.glob("val/*/combined_camera-images-rgb.mp4"))
     if not videos:
         return
     concat_file = output_root / "review_concat.txt"

@@ -39,6 +39,7 @@ from abc_minimal.dataloader import (
     build_val_loaders,
     check_shard_consistency,
     data_parallel_scope,
+    episode_prompts,
     read_shard_marker,
 )
 from abc_minimal.dit import (
@@ -46,7 +47,6 @@ from abc_minimal.dit import (
     DiTPolicy,
     load_clip_vision_weights,
     load_pretrained,
-    task_name_to_prompt,
 )
 from abc_minimal.operator import load_operator_label_maps
 from abc_minimal.preprocess import load_norm_stats, parse_norm_stats
@@ -431,9 +431,7 @@ def main(config: TrainConfig):
         output_dir.mkdir(parents=True, exist_ok=True)
     if rank == 0:
         for c, ds in zip(components, train_components):
-            prompts = sorted(
-                {p or task_name_to_prompt(t) for *_, t, p in ds.episodes}
-            )
+            prompts = episode_prompts(ds.episodes)
             shown = prompts if len(prompts) <= 5 else [*prompts[:5], f"... {len(prompts) - 5} more"]
             print(f"train[{c.train_dir}] weight={c.weight:.4f}: "
                   f"{len(ds.episodes)} episodes, {len(ds)} usable frames, prompts={shown}")

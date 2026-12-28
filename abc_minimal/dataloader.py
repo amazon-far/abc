@@ -137,6 +137,11 @@ def _prompt_at(timeline, frame_idx):
     return timeline[max(bisect_right(frames, int(frame_idx)) - 1, 0)][1]
 
 
+def episode_prompts(episodes):
+    """Every distinct prompt ``scan_episodes``' episodes train under, sorted."""
+    return sorted({prompt for *_, timeline in episodes for _, prompt in timeline})
+
+
 def _episode_prompt(ep_dir, meta, task_name):
     """The episode's directive from episode_metadata's instruction field, or
     None for the task_name derivation.

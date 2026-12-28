@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 
 import mujoco
 import numpy as np
@@ -27,7 +28,10 @@ class MugOnRackEvaluator:
     The tree is a static body whose pose the randomizer edits in place, so
     the evaluator re-measures the tree's world frame on every
     ``configure_from_randomization`` -- rebinding only on model identity
-    would keep a stale pose after an in-place perturbation.
+    would keep a stale pose after an in-place perturbation. The pose comes
+    from the episode's own randomization when it records one: batched eval
+    resets every world through one model, which afterwards holds only the
+    last world's tree pose.
     """
 
     def __init__(
@@ -72,12 +76,21 @@ class MugOnRackEvaluator:
         )
         self._measure_tree(model)
 
-    def _measure_tree(self, model: mujoco.MjModel) -> None:
-        """Compose the tree's current world pose into the hang band."""
+    def _measure_tree(
+        self,
+        model: mujoco.MjModel,
+        pose: tuple[np.ndarray, np.ndarray] | None = None,
+    ) -> None:
+        """Compose the tree's world pose (the model's unless given) into the hang band."""
 
-        pos = np.asarray(model.body_pos[self._tree_body_id], dtype=np.float64)
+        if pose is None:
+            pose = (
+                model.body_pos[self._tree_body_id],
+                model.body_quat[self._tree_body_id],
+            )
+        pos = np.asarray(pose[0], dtype=np.float64)
         rot = np.zeros(9)
-        mujoco.mju_quat2Mat(rot, model.body_quat[self._tree_body_id])
+        mujoco.mju_quat2Mat(rot, np.asarray(pose[1], dtype=np.float64))
         world = self._tree_local_vertices @ rot.reshape(3, 3).T + pos
         self._axis_xy = world[:, :2].mean(axis=0)
         base_z = float(world[:, 2].min())
@@ -162,8 +175,26 @@ class MugOnRackEvaluator:
         if model is not self.model:
             self._bind_model(model)
             self.reset(nworld=self._nworld)
-        else:
-            self._measure_tree(model)
+        self._measure_tree(model, self._recorded_tree_pose(randomization))
+
+    def _recorded_tree_pose(
+        self,
+        randomization: object,
+    ) -> tuple[np.ndarray, np.ndarray] | None:
+        """The tree pose the episode's randomization sampled, if it recorded one."""
+
+        object_states = getattr(randomization, "object_states", None)
+        if object_states is None and isinstance(randomization, Mapping):
+            object_states = randomization.get("object_states")
+        if not isinstance(object_states, Mapping):
+            return None
+        state = object_states.get(self._tree_body_name)
+        if not isinstance(state, Mapping) or "pos" not in state or "quat" not in state:
+            return None
+        return (
+            np.asarray(state["pos"], dtype=np.float64),
+            np.asarray(state["quat"], dtype=np.float64),
+        )
 
     def debug_spec(self) -> dict[str, object] | None:
         return None

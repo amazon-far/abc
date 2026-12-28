@@ -159,7 +159,12 @@ class MultiDrawerSearchTargetInBinEvaluator:
         success = self._completed_target_count >= target_count
         self._ever_success |= success
 
-        position_indices = np.minimum(active_indices, target_count - 1)
+        # Score the target the sequence now waits on. Indexing with the count
+        # from before this call would add a just-placed target's progress to a
+        # completed count that already includes it.
+        position_indices = np.minimum(
+            self._completed_target_count, target_count - 1
+        )
         target_pos = target_positions[
             np.arange(qpos_batch.shape[0]),
             position_indices,

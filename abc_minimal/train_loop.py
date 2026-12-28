@@ -151,6 +151,12 @@ def _shard_vla(model, world, local_world):
     fully_shard(model, mesh=mesh)
 
 
+def warmup_lr_scale(step, warmup_steps):
+    """LR multiplier after ``step`` optimizer steps: a linear ramp over
+    ``warmup_steps`` steps, then constant. 0 steps means no warmup."""
+    return min((step + 1) / max(warmup_steps, 1), 1.0)
+
+
 def _build_optimizer(model, config, is_vla, rank=0):
     """AdamW with a lower LR for the vision/backbone param group.
 
@@ -349,7 +355,7 @@ def main(config: TrainConfig):
         _shard_vla(model, world, local_world)
     optimizer = _build_optimizer(model, config, is_vla, rank)
     scheduler = torch.optim.lr_scheduler.LambdaLR(
-        optimizer, lambda step: min((step + 1) / config.optim.lr_warmup_steps, 1.0)
+        optimizer, lambda step: warmup_lr_scale(step, config.optim.lr_warmup_steps)
     )
     if resume_ckpt is not None:
         restore_training_state(resume_ckpt, optimizer=optimizer, scheduler=scheduler,
